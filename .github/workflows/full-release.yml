@@ -1,0 +1,60 @@
+name: Full Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch name the release is built from'
+        required: true
+        default: develop
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  prepare-release:
+    name: Prepare Release
+    runs-on: ubuntu-latest
+    outputs:
+      fork_version: ${{ steps.version.outputs.fork_version }}
+      fork_tag: ${{ steps.version.outputs.fork_tag }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+
+      - name: Compute Versions & Tag
+        id: version
+        shell: bash
+        run: |
+          git fetch --tags origin
+
+          SUFFIX="johoja12"
+          BASE_TAG=$(git describe --tags --abbrev=0 --exclude "*-${SUFFIX}" --exclude "*-${SUFFIX}.*" 2>/dev/null || echo "v0.0.0.0")
+          UPSTREAM_VERSION="${BASE_TAG#v}"
+
+          FORK_VERSION="${UPSTREAM_VERSION}-${SUFFIX}"
+          FORK_TAG="v${FORK_VERSION}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git rev-parse -q --verify "refs/tags/${FORK_TAG}" >/dev/null; then
+            git tag "$FORK_TAG"
+            git push origin "$FORK_TAG"
+          fi
+
+          echo "upstream_version=$UPSTREAM_VERSION" >> "$GITHUB_OUTPUT"
+          echo "fork_version=$FORK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "fork_tag=$FORK_TAG" >> "$GITHUB_OUTPUT"
+
+  push-docker-image:
+    name: Push Docker Image
+    needs: prepare-release
+    uses: ./.github/workflows/push-docker-image.yml
+    with:
+      branch: ${{ inputs.branch }}
+      fork_version: ${{ needs.prepare-release.outputs.fork_version }}
+    secrets: inherit
