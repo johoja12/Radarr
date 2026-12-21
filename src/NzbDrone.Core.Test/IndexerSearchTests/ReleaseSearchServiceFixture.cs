@@ -60,6 +60,62 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
         }
 
         [Test]
+        public async Task MovieSearch_NonLatinOriginalTitle_ExcludedFromSceneTitles()
+        {
+            _movie = new Movie
+            {
+                Id = 1,
+                Monitored = true,
+                MovieMetadata = new MovieMetadata
+                {
+                    Title = "Maatrubhumi: May War Rest in Peace",
+                    OriginalTitle = "मातृभूमि",
+                    Year = 2026
+                }
+            };
+
+            Mocker.GetMock<IMovieService>()
+                .Setup(v => v.GetMovie(_movie.Id))
+                .Returns(_movie);
+
+            var allCriteria = WatchForSearchCriteria();
+
+            await Subject.MovieSearch(_movie, true, false);
+
+            var criteria = allCriteria.OfType<MovieSearchCriteria>().Single();
+
+            criteria.SceneTitles.Should().BeEquivalentTo(new[] { "Maatrubhumi: May War Rest in Peace" });
+        }
+
+        [Test]
+        public async Task MovieSearch_NonLatinTitleOnly_FallsBackToOriginalSceneTitles()
+        {
+            _movie = new Movie
+            {
+                Id = 1,
+                Monitored = true,
+                MovieMetadata = new MovieMetadata
+                {
+                    Title = "मातृभूमि",
+                    OriginalTitle = "मातृभूमि",
+                    Year = 2026
+                }
+            };
+
+            Mocker.GetMock<IMovieService>()
+                .Setup(v => v.GetMovie(_movie.Id))
+                .Returns(_movie);
+
+            var allCriteria = WatchForSearchCriteria();
+
+            await Subject.MovieSearch(_movie, true, false);
+
+            var criteria = allCriteria.OfType<MovieSearchCriteria>().Single();
+
+            criteria.SceneTitles.Should().BeEquivalentTo(new[] { "मातृभूमि" });
+        }
+
+        [Test]
         public async Task Tags_IndexerTags_MovieNoTags_IndexerNotIncluded()
         {
             _mockIndexer.SetupGet(s => s.Definition).Returns(new IndexerDefinition

@@ -90,9 +90,36 @@ namespace NzbDrone.Core.IndexerSearch
                 queryTranslations.Add(translation.Title);
             }
 
-            spec.SceneTitles = queryTranslations.Where(t => t.IsNotNullOrWhiteSpace()).Distinct(StringComparer.InvariantCultureIgnoreCase).ToList();
+            // Non-Latin titles are stripped of their accent marks when cleaned for indexer
+            // queries, which can make indexers match only the year and return unrelated releases.
+            var searchTitles = queryTranslations
+                .Where(t => t.IsNotNullOrWhiteSpace() && ContainsLatinLetter(t))
+                .Distinct(StringComparer.InvariantCultureIgnoreCase)
+                .ToList();
+
+            if (searchTitles.Empty())
+            {
+                searchTitles = queryTranslations.Where(t => t.IsNotNullOrWhiteSpace())
+                    .Distinct(StringComparer.InvariantCultureIgnoreCase)
+                    .ToList();
+            }
+
+            spec.SceneTitles = searchTitles;
 
             return spec;
+        }
+
+        private static bool ContainsLatinLetter(string title)
+        {
+            return title.Any(IsLatinLetter);
+        }
+
+        private static bool IsLatinLetter(char c)
+        {
+            return (c >= 'A' && c <= 'Z') ||
+                   (c >= 'a' && c <= 'z') ||
+                   (c >= '\u00C0' && c <= '\u024F') ||
+                   (c >= '\u1E00' && c <= '\u1EFF');
         }
 
         private async Task<List<DownloadDecision>> Dispatch(Func<IIndexer, Task<IList<ReleaseInfo>>> searchAction, SearchCriteriaBase criteriaBase)
